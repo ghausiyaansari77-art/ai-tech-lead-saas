@@ -26,7 +26,12 @@ public class AuthController {
 
     // 🚀 1. SIGN UP ENDPOINT: Registers a secure user record profile layout matrix
     @PostMapping("/signup")
-    public ResponseEntity<?> registerUser(@RequestBody User user) {
+public ResponseEntity<?> registerUser(@RequestBody Map<String, String> signupPayload) {
+
+    User user = new User();
+    user.setEmail(signupPayload.get("email"));
+    user.setPassword(signupPayload.get("password"));
+    user.setFullName(signupPayload.get("fullName"));
         Map<String, String> response = new HashMap<>();
                 if (user == null || user.getEmail() == null || user.getEmail().isBlank()
                 || user.getPassword() == null || user.getPassword().length() < 6) {
