@@ -1,5 +1,6 @@
 package com.techlead.ai_tech_lead.controller;
 
+import com.techlead.ai_tech_lead.service.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.techlead.ai_tech_lead.model.User;
 import com.techlead.ai_tech_lead.repository.UserRepository;
@@ -20,11 +21,20 @@ public class AuthController {
     private UserRepository userRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JwtService jwtService;
 
     // 🚀 1. SIGN UP ENDPOINT: Registers a secure user record profile layout matrix
     @PostMapping("/signup")
     public ResponseEntity<?> registerUser(@RequestBody User user) {
         Map<String, String> response = new HashMap<>();
+                if (user == null || user.getEmail() == null || user.getEmail().isBlank()
+                || user.getPassword() == null || user.getPassword().length() < 6) {
+            response.put("error", "Valid email and password (min 6 chars) are required.");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+        user.setEmail(user.getEmail().trim().toLowerCase());
+
         
         // Data level lookup validation: Prevent duplicate account creations
         Optional<User> existingUser = userRepository.findByEmail(user.getEmail());
@@ -38,11 +48,18 @@ public class AuthController {
        User savedUser = userRepository.save(user);
 
        Map<String, Object> safeUser = new HashMap<>();
-       safeUser.put("id", savedUser.getId());
-       safeUser.put("email", savedUser.getEmail());
-       safeUser.put("fullName", savedUser.getFullName());
 
-          return ResponseEntity.status(HttpStatus.CREATED).body(safeUser);
+        String token = jwtService.generateToken(
+        savedUser.getId(),
+        savedUser.getEmail()
+);
+
+        safeUser.put("id", savedUser.getId());
+        safeUser.put("email", savedUser.getEmail());
+        safeUser.put("fullName", savedUser.getFullName());
+        safeUser.put("token", token);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(safeUser);
     }
 
     // 🚀 2. LOGIN ENDPOINT: Validates credential parameters tokens against active database layers
@@ -51,6 +68,12 @@ public class AuthController {
         Map<String, String> response = new HashMap<>();
         String email = loginPayload.get("email");
         String password = loginPayload.get("password");
+            if (email == null || email.isBlank() || password == null || password.isBlank()) {
+            response.put("error", "Email and password are required.");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+        email = email.trim().toLowerCase();
+
 
         Optional<User> userOpt = userRepository.findByEmail(email);
         
@@ -77,14 +100,21 @@ public class AuthController {
         }
     }
 
-    if (passwordMatches) {
-        Map<String, Object> safeUser = new HashMap<>();
+      if (passwordMatches) {
+    Map<String, Object> safeUser = new HashMap<>();
 
-        safeUser.put("id", user.getId());
-        safeUser.put("email", user.getEmail());
-        safeUser.put("fullName", user.getFullName());
+    String token = jwtService.generateToken(
+            user.getId(),
+            user.getEmail()
+    );
 
-        return ResponseEntity.ok(safeUser);
+    safeUser.put("id", user.getId());
+    safeUser.put("email", user.getEmail());
+    safeUser.put("fullName", user.getFullName());
+    safeUser.put("token", token);
+
+    return ResponseEntity.ok(safeUser);
+
     }
 }
 

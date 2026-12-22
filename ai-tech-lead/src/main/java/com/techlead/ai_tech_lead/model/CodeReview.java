@@ -17,6 +17,7 @@ public class CodeReview {
     private String programmingLanguage;
     private String submittedCode;
     private String aiFeedback;
+    private Integer aiScore;
     
     // Explicit dynamic sub-score tracking indicators layout matrix 📊
     private int correctnessScore;
@@ -30,6 +31,14 @@ public class CodeReview {
     private String compilerConsoleOutput;
     private double runtimeDurationMs;
     private String calculatedComplexity;
+     // Phase 5: Structured AI Tech Lead Insights & Before/After Code Diff
+    private java.util.List<java.util.Map<String, String>> bugsDetected;
+    private java.util.List<String> securityVulnerabilities;
+    private java.util.List<String> refactoringSuggestions;
+    private String estimatedTimeComplexity;
+    private String estimatedSpaceComplexity;
+    private String codeExplanation;
+    private String improvedCode;
 
     private LocalDateTime createdAt = LocalDateTime.now();
 }

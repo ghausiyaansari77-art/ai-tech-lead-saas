@@ -18,3 +18,21 @@ application-local.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Sensitive environment files
+.env
+.env.*
+!.env.example
+
+# Local backup files
+*.backup.*
+*_backup.*
+*.bak
+
+# Build outputs and dependencies
+target/
+node_modules/
+dist/
+
+# Local logs
+*.log

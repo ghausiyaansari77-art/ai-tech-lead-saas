@@ -1,221 +1,190 @@
+
 package com.techlead.ai_tech_lead.compiler;
 
 import org.springframework.stereotype.Service;
 
-import java.io.*;
-import java.nio.file.*;
-import java.util.concurrent.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class CompilerEngine {
 
-    public ExecutionMetrics runJavaSandbox(String sourceCode, String inputData) {
+    private static final int MAX_SOURCE_BYTES = 64 * 1024;
+    private static final int MAX_INPUT_BYTES = 16 * 1024;
+
+    private static final Set<String> SUPPORTED_LANGUAGES = Set.of(
+            "java",
+            "python",
+            "javascript",
+            "typescript",
+            "c",
+            "c++",
+            "go",
+            "kotlin",
+            "c#",
+            "php"
+    );
+
+    private final DockerSandboxRunner dockerSandboxRunner;
+
+    public CompilerEngine(DockerSandboxRunner dockerSandboxRunner) {
+        this.dockerSandboxRunner = dockerSandboxRunner;
+    }
+
+    /**
+     * Backward-compatible Java execution method.
+     */
+    public ExecutionMetrics runJavaSandbox(
+            String sourceCode,
+            String inputData
+    ) {
+        return runSandbox("Java", sourceCode, inputData);
+    }
+
+    /**
+     * Generic multi-language execution method.
+     */
+    public ExecutionMetrics runSandbox(
+            String language,
+            String sourceCode,
+            String inputData
+    ) {
 
         ExecutionMetrics metrics = new ExecutionMetrics();
-        Path tempDir = null;
+
+        long startTime = System.nanoTime();
 
         try {
-            // Create temporary sandbox directory
-            tempDir = Files.createTempDirectory("sandbox_runtime_");
 
-            // Create Main.java
-            Path sourceFile = tempDir.resolve("Main.java");
-            Files.writeString(sourceFile, sourceCode);
+            validateLanguage(language);
+            validateSource(sourceCode);
 
-            // =========================
-            // COMPILATION
-            // =========================
+            String safeInput = inputData == null ? "" : inputData;
 
-            ProcessBuilder compileBuilder =
-                    new ProcessBuilder("javac", "Main.java");
+            if (safeInput.getBytes(StandardCharsets.UTF_8).length
+                    > MAX_INPUT_BYTES) {
 
-            compileBuilder.directory(tempDir.toFile());
-
-            // Merge stderr into stdout so compiler errors are captured
-            compileBuilder.redirectErrorStream(true);
-
-            Process compileProcess = compileBuilder.start();
-
-            // Capture compiler output
-            String compileOutput =
-                    readStream(compileProcess.getInputStream());
-
-            boolean compileCompleted =
-                    compileProcess.waitFor(5, TimeUnit.SECONDS);
-
-            // Compilation timeout
-            if (!compileCompleted) {
-
-                compileProcess.destroyForcibly();
-
-                metrics.setSuccess(false);
-                metrics.setRuntimeStatus("COMPILATION_TIMEOUT");
-                metrics.setConsoleLogs(
-                        "Compilation timed out after 5000ms."
+                throw new IllegalArgumentException(
+                        "Input exceeds the 16 KB limit."
                 );
-
-                return metrics;
             }
 
-            // Compilation failed
-            if (compileProcess.exitValue() != 0) {
+            SandboxExecutionResult result =
+                    dockerSandboxRunner.runSandbox(
+                            language,
+                            sourceCode,
+                            safeInput
+                    );
 
-                metrics.setSuccess(false);
-                metrics.setRuntimeStatus("COMPILATION_FAILED");
+            metrics.setSuccess(result.isSuccess());
 
-                metrics.setConsoleLogs(
-                        compileOutput.isEmpty()
-                                ? "Compilation failed without compiler output."
-                                : compileOutput
-                );
-
-                return metrics;
-            }
-
-            // =========================
-            // EXECUTION
-            // =========================
-
-            ProcessBuilder runBuilder =
-                    new ProcessBuilder("java", "Main");
-
-            runBuilder.directory(tempDir.toFile());
-
-            // Merge stderr into stdout
-            runBuilder.redirectErrorStream(true);
-
-            long startTime = System.nanoTime();
-
-            Process runProcess = runBuilder.start();
-
-            // Send input if provided
-            if (inputData != null && !inputData.isEmpty()) {
-
-                try (
-                        BufferedWriter writer =
-                                new BufferedWriter(
-                                        new OutputStreamWriter(
-                                                runProcess.getOutputStream()
-                                        )
-                                )
-                ) {
-
-                    writer.write(inputData);
-                    writer.flush();
-                }
-            }
-
-            boolean executionCompleted =
-                    runProcess.waitFor(2, TimeUnit.SECONDS);
-
-            long endTime = System.nanoTime();
-
-            // Execution timeout
-            if (!executionCompleted) {
-
-                runProcess.destroyForcibly();
-
-                metrics.setSuccess(false);
-                metrics.setRuntimeStatus("EXECUTION_TIMEOUT");
-
-                metrics.setConsoleLogs(
-                        "Runtime Limit Exceeded: " +
-                        "Process terminated forcefully at 2000ms threshold."
-                );
-
-                return metrics;
-            }
-
-            // Capture program output
-            String executionOutput =
-                    readStream(runProcess.getInputStream());
-
-            metrics.setExecutionDurationMs(
-                    (endTime - startTime) / 1_000_000.0
+            metrics.setRuntimeStatus(
+                    result.status().name()
             );
 
-            // Existing placeholder memory value
-            metrics.setMemoryConsumptionMb(14.6);
+            String output = result.output();
 
-            // =========================
-            // RUNTIME RESULT
-            // =========================
+            if (result.status()
+                    == SandboxExecutionResult.Status.PASSED
+                    && (output == null || output.isBlank())) {
 
-            if (runProcess.exitValue() != 0) {
-
-                metrics.setSuccess(false);
-                metrics.setRuntimeStatus("RUNTIME_CRASH");
-
-                metrics.setConsoleLogs(
-                        executionOutput.isEmpty()
-                                ? "Runtime crashed without output."
-                                : executionOutput
-                );
-
-            } else {
-
-                metrics.setSuccess(true);
-                metrics.setRuntimeStatus("PASSED");
-
-                metrics.setConsoleLogs(
-                        executionOutput.isEmpty()
-                                ? "Code executed successfully with zero output."
-                                : executionOutput
-                );
+                output = "Code executed successfully with zero output.";
             }
 
-        } catch (Exception e) {
+            metrics.setConsoleLogs(output);
+
+        } catch (IllegalArgumentException exception) {
+
+            metrics.setSuccess(false);
+            metrics.setRuntimeStatus("VALIDATION_FAILED");
+            metrics.setConsoleLogs(exception.getMessage());
+
+        } catch (InterruptedException exception) {
+
+            Thread.currentThread().interrupt();
+
+            metrics.setSuccess(false);
+            metrics.setRuntimeStatus("SYSTEM_FAULT");
+            metrics.setConsoleLogs(
+                    "Sandbox execution was interrupted."
+            );
+
+        } catch (Exception exception) {
 
             metrics.setSuccess(false);
             metrics.setRuntimeStatus("SYSTEM_FAULT");
 
             metrics.setConsoleLogs(
-                    "Internal fault: " + e.getMessage()
+                    "Sandbox execution failed. Please check Docker availability and runtime configuration."
             );
 
         } finally {
 
-            // Cleanup temporary sandbox
-            if (tempDir != null) {
+            long duration =
+                    System.nanoTime() - startTime;
 
-                try (var stream = Files.walk(tempDir)) {
+            metrics.setExecutionDurationMs(
+                    duration / 1_000_000.0
+            );
 
-                    stream
-                            .sorted((a, b) -> b.compareTo(a))
-                            .map(Path::toFile)
-                            .forEach(File::delete);
-
-                } catch (IOException ignored) {
-                }
-            }
+            // Actual container memory usage is not currently measured.
+            // Do not report the configured Docker memory limit as actual usage.
+            metrics.setMemoryConsumptionMb(0.0);
         }
 
         return metrics;
     }
 
-    // =========================
-    // READ PROCESS OUTPUT
-    // =========================
+    private void validateLanguage(String language) {
 
-    private String readStream(InputStream stream)
-            throws IOException {
-
-        BufferedReader reader =
-                new BufferedReader(
-                        new InputStreamReader(stream)
-                );
-
-        StringBuilder builder =
-                new StringBuilder();
-
-        String line;
-
-        while ((line = reader.readLine()) != null) {
-
-            builder.append(line)
-                   .append("\n");
+        if (language == null || language.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Programming language is required."
+            );
         }
 
-        return builder.toString().trim();
+        String normalized = normalizeLanguage(language);
+
+        if (!SUPPORTED_LANGUAGES.contains(normalized)) {
+            throw new IllegalArgumentException(
+                    "Unsupported programming language: " + language
+            );
+        }
+    }
+
+   private void validateSource(String sourceCode) {
+    if (sourceCode == null) {
+        throw new IllegalArgumentException("Source code cannot be empty.");
+    }
+
+    if (sourceCode.getBytes(StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
+        throw new IllegalArgumentException("Source code exceeds the 64 KB limit.");
+    }
+
+    if (sourceCode.isBlank()) {
+        throw new IllegalArgumentException("Source code cannot be empty.");
+    }
+}
+
+    private String normalizeLanguage(String language) {
+
+        String normalized =
+                language.trim().toLowerCase(Locale.ROOT);
+
+        return switch (normalized) {
+
+            case "js" -> "javascript";
+
+            case "ts" -> "typescript";
+
+            case "py", "python3" -> "python";
+
+            case "cpp", "c plus plus" -> "c++";
+
+            case "csharp", "c sharp", "c-sharp" -> "c#";
+
+            default -> normalized;
+        };
     }
 }

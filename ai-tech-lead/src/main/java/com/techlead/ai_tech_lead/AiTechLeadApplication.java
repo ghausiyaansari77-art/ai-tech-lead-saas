@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class AiTechLeadApplication {
 
     public static void main(String[] args) {
+        
         SpringApplication.run(AiTechLeadApplication.class, args);
     }
 }
