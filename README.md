@@ -19,7 +19,7 @@ intelligence to deliver actionable engineering feedback.
 ![Docker](https://img.shields.io/badge/Docker-Sandbox-2496ED?style=flat-square&logo=docker)
 ![Gemini](https://img.shields.io/badge/Gemini-Generative_AI-4285F4?style=flat-square&logo=google)
 
-**[Live Application](https://ai-tech-lead-saas.vercel.app/) · [Backend API](https://ai-tech-lead-backend.onrender.com) · [API Specification](https://ai-tech-lead-backend.onrender.com/api/docs/openapi.json)**
+**[Live Application](https://ai-tech-lead-saas.vercel.app/) · [Backend API](https://ai-tech-lead-backend.onrender.com) **
 
 </div>
 
