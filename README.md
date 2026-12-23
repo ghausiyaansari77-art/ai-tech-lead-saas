@@ -208,6 +208,7 @@ Code quality scoring, complexity estimation, and engineering metrics.
 ### 5. AI Engineering Insights
 Gemini-powered code explanations, heuristic security analysis,
 complexity estimates, and refactoring recommendations.
+
 <img width="500"  alt="Screenshot 2026-12-23 202823" src="https://github.com/user-attachments/assets/52d34bea-3d93-4f64-8b8d-ce67e9605b06" />
 
 ### 6. Before vs. After Code Refactoring
