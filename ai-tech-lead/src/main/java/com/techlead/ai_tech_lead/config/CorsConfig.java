@@ -17,9 +17,9 @@ public class CorsConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "https://ai-tech-lead-saas-1.onrender.com"
-        ));
+        "http://localhost:5173",
+        "https://ai-tech-lead-saas.vercel.app"
+));
 
         configuration.setAllowedMethods(List.of(
                 "GET", "POST", "PUT", "DELETE", "OPTIONS"
