@@ -225,6 +225,7 @@ automated source code reviews.
 
 ### 8. Repository Review Results
 File-level analysis with successful and failed review statistics.
+
 <img width="500"  alt="Screenshot 2026-12-23 203518" src="https://github.com/user-attachments/assets/c13b2788-26cd-485c-9444-2de2db154149" />
 
 
