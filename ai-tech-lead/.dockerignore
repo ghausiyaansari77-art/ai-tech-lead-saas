@@ -1,0 +1,8 @@
+.env
+.env.*
+.git
+target/
+*.log
+*.bak
+*.backup.*
+*_backup.*

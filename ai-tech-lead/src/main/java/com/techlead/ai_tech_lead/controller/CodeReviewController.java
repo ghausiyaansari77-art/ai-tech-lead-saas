@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 
 @RestController
 @RequestMapping("/api/reviews")
@@ -47,6 +48,8 @@ public class CodeReviewController {
     private final CompilerEngine compilerEngine;
     private final StaticASTAnalyzer astAnalyzer;
     private final ScoreCalculator scoreCalculator;
+    @Value("${sandbox.enabled:true}")
+private boolean sandboxEnabled = true;
 
     public CodeReviewController(
             GeminiService geminiService,
@@ -147,16 +150,17 @@ public class CodeReviewController {
         // Execute standalone code or perform static-only repository review.
         ExecutionMetrics executionMetrics;
 
-        if (staticOnly) {
+       if (staticOnly || !sandboxEnabled) {
 
             executionMetrics = new ExecutionMetrics();
 
             executionMetrics.setSuccess(false);
             executionMetrics.setRuntimeStatus("NOT_EXECUTED");
 
-            executionMetrics.setConsoleLogs(
-                    "Execution skipped: repository files are reviewed "
-                            + "independently using static and AI analysis.");
+           executionMetrics.setConsoleLogs(
+        staticOnly
+                ? "Execution skipped: repository files are reviewed independently using static and AI analysis."
+                : "Runtime execution is disabled in this deployment. Static and AI analysis remain available.");
 
             executionMetrics.setExecutionDurationMs(0.0);
             executionMetrics.setMemoryConsumptionMb(0.0);
