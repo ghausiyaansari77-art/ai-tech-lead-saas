@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import com.techlead.ai_tech_lead.service.GitHubTokenEncryptionService;
 
 @RestController
 @RequestMapping("/api/github")
@@ -48,16 +49,19 @@ public class GitHubReviewController {
             ".gradle");
 
     private final UserRepository userRepository;
+    private final GitHubTokenEncryptionService tokenEncryptionService;
     private final CodeReviewController codeReviewController;
     private final RestClient restClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public GitHubReviewController(
-            UserRepository userRepository,
-            CodeReviewController codeReviewController) {
+   public GitHubReviewController(
+        UserRepository userRepository,
+        CodeReviewController codeReviewController,
+        GitHubTokenEncryptionService tokenEncryptionService) {
 
-        this.userRepository = userRepository;
-        this.codeReviewController = codeReviewController;
+    this.userRepository = userRepository;
+    this.codeReviewController = codeReviewController;
+    this.tokenEncryptionService = tokenEncryptionService;
 
         this.restClient = RestClient.builder()
                 .defaultHeader("Accept", "application/vnd.github+json")
@@ -99,10 +103,11 @@ public class GitHubReviewController {
                     "Invalid repository name.");
         }
 
-        String token = user.getGitHubToken();
-        String stage = "repository metadata";
+        String stage = "token decryption";
 
-        try {
+try {
+    String token = tokenEncryptionService.decrypt(user.getGitHubToken());
+    stage = "repository metadata";
 
             // 1. Verify repository access.
             JsonNode repository = githubGet(

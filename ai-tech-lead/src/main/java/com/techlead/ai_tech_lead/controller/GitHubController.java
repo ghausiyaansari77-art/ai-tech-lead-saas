@@ -22,12 +22,14 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
+import com.techlead.ai_tech_lead.service.GitHubTokenEncryptionService;
 
 @RestController
 @RequestMapping("/api/github")
 public class GitHubController {
 
         private final UserRepository userRepository;
+        private final GitHubTokenEncryptionService tokenEncryptionService;
         private final RestClient restClient;
         private final SecureRandom secureRandom = new SecureRandom();
         private final ObjectMapper objectMapper = new ObjectMapper();
@@ -44,8 +46,12 @@ public class GitHubController {
         @Value("${app.frontend-url}")
         private String frontendUrl;
 
-        public GitHubController(UserRepository userRepository) {
+        public GitHubController(
+                        UserRepository userRepository,
+                        GitHubTokenEncryptionService tokenEncryptionService) {
+
                 this.userRepository = userRepository;
+                this.tokenEncryptionService = tokenEncryptionService;
 
                 this.restClient = RestClient.builder()
                                 .defaultHeader(
@@ -223,7 +229,7 @@ public class GitHubController {
                         // Save GitHub connection
                         currentStage = "DATABASE_SAVE";
 
-                        user.setGitHubToken(accessToken);
+                        user.setGitHubToken(tokenEncryptionService.encrypt(accessToken));
 
                         user.setGitHubUsername(
                                         githubUser.get("login").asText());
@@ -299,7 +305,7 @@ public class GitHubController {
                                                                         + "organization_member")
                                         .header(
                                                         HttpHeaders.AUTHORIZATION,
-                                                        "Bearer " + user.getGitHubToken())
+                                                        "Bearer " + tokenEncryptionService.decrypt(user.getGitHubToken()))
                                         .retrieve()
                                         .body(String.class);
 

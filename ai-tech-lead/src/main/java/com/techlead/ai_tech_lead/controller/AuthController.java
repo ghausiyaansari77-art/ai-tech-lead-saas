@@ -85,25 +85,8 @@ public ResponseEntity<?> registerUser(@RequestBody Map<String, String> signupPay
        if (userOpt.isPresent()) {
     User user = userOpt.get();
 
-    boolean passwordMatches;
-
-    if (user.getPassword() != null &&
-            user.getPassword().startsWith("$2a$")) {
-
-        passwordMatches = passwordEncoder.matches(
-                password,
-                user.getPassword()
-        );
-
-    } else {
-        // Legacy plaintext password migration
-        passwordMatches = password.equals(user.getPassword());
-
-        if (passwordMatches) {
-            user.setPassword(passwordEncoder.encode(password));
-            userRepository.save(user);
-        }
-    }
+   boolean passwordMatches = user.getPassword() != null
+        && passwordEncoder.matches(password, user.getPassword());
 
       if (passwordMatches) {
     Map<String, Object> safeUser = new HashMap<>();
