@@ -23,12 +23,18 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
 import com.techlead.ai_tech_lead.service.GitHubTokenEncryptionService;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 @RestController
 @RequestMapping("/api/github")
 public class GitHubController {
 
         private final UserRepository userRepository;
+        private final MongoTemplate mongoTemplate;
         private final GitHubTokenEncryptionService tokenEncryptionService;
         private final RestClient restClient;
         private final SecureRandom secureRandom = new SecureRandom();
@@ -48,11 +54,12 @@ public class GitHubController {
 
         public GitHubController(
                         UserRepository userRepository,
-                        GitHubTokenEncryptionService tokenEncryptionService) {
+                        GitHubTokenEncryptionService tokenEncryptionService,
+                        MongoTemplate mongoTemplate) {
 
                 this.userRepository = userRepository;
                 this.tokenEncryptionService = tokenEncryptionService;
-
+                this.mongoTemplate = mongoTemplate;
                 this.restClient = RestClient.builder()
                                 .defaultHeader(
                                                 "Accept",
@@ -117,22 +124,25 @@ public class GitHubController {
                         return redirectToFrontend("github=error");
                 }
 
-                User user = userRepository.findByGitHubOAuthState(state)
-                                .orElse(null);
+                // Atomically validate and consume OAuth state
+                Query stateQuery = new Query(
+                                Criteria.where("gitHubOAuthState").is(state)
+                                                .and("gitHubOAuthStateExpiresAt")
+                                                .gt(LocalDateTime.now()));
 
-                if (user == null ||
-                                user.getGitHubOAuthStateExpiresAt() == null ||
-                                user.getGitHubOAuthStateExpiresAt()
-                                                .isBefore(LocalDateTime.now())) {
+                Update consumeState = new Update()
+                                .unset("gitHubOAuthState")
+                                .unset("gitHubOAuthStateExpiresAt");
 
+                User user = mongoTemplate.findAndModify(
+                                stateQuery,
+                                consumeState,
+                                FindAndModifyOptions.options().returnNew(true),
+                                User.class);
+
+                if (user == null) {
                         return redirectToFrontend("github=invalid_state");
                 }
-
-                // One-time OAuth state validation
-                user.setGitHubOAuthState(null);
-                user.setGitHubOAuthStateExpiresAt(null);
-
-                userRepository.save(user);
 
                 String currentStage = "TOKEN_EXCHANGE";
 
@@ -229,12 +239,14 @@ public class GitHubController {
                         // Save GitHub connection
                         currentStage = "DATABASE_SAVE";
 
-                        user.setGitHubToken(tokenEncryptionService.encrypt(accessToken));
-
-                        user.setGitHubUsername(
-                                        githubUser.get("login").asText());
-
-                        userRepository.save(user);
+                        mongoTemplate.updateFirst(
+                                        new Query(Criteria.where("id").is(user.getId())),
+                                        new Update()
+                                                        .set("gitHubToken",
+                                                                        tokenEncryptionService.encrypt(accessToken))
+                                                        .set("gitHubUsername",
+                                                                        githubUser.get("login").asText()),
+                                        User.class);
 
                         System.out.println(
                                         "GitHub OAuth connection successful");
@@ -305,7 +317,8 @@ public class GitHubController {
                                                                         + "organization_member")
                                         .header(
                                                         HttpHeaders.AUTHORIZATION,
-                                                        "Bearer " + tokenEncryptionService.decrypt(user.getGitHubToken()))
+                                                        "Bearer " + tokenEncryptionService
+                                                                        .decrypt(user.getGitHubToken()))
                                         .retrieve()
                                         .body(String.class);
 
