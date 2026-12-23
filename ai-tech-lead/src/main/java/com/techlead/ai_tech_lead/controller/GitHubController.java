@@ -99,13 +99,13 @@ public class GitHubController {
                                                 "https://github.com/login/oauth/authorize")
                                 .queryParam("client_id", "{clientId}")
                                 .queryParam("redirect_uri", "{redirectUri}")
-                                .queryParam("scope", "{scope}")
+                               // .queryParam("scope", "{scope}")
                                 .queryParam("state", "{state}")
                                 .encode()
                                 .buildAndExpand(Map.of(
                                                 "clientId", clientId.trim(),
                                                 "redirectUri", redirectUri.trim(),
-                                                "scope", "repo read:user",
+                                               // "scope", "repo read:user",
                                                 "state", state))
                                 .toUriString();
 
